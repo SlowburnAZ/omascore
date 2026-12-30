@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "I18n.js" as I18n
 
@@ -87,7 +88,7 @@ BarWidget {
       : ""
     dimmed: !root.panel || root.panel.barGameCount === 0
     active: root.panel ? (root.panel.favLive || (root.barMode === "liveCount" && root.panel.liveCount > 0) || (root.barMode === "nextGame" && root.panel.nextFavScore !== "")) : false
-    foreground: button.active ? Color.accent : Color.foreground
+    foreground: button.active ? Commons.Color.accent : Commons.Color.foreground
     tooltipText: !root.panel || root.panel.barGameCount === 0
       ? "OmaScore"
       : (root.panel.favLive && root.panel.favLiveLabel !== ""

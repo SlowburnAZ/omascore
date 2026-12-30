@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 import "Model.js" as Model
 import "I18n.js" as I18n
 
@@ -245,12 +246,12 @@ Panel {
   property bool scoreFromCache: false
   property var sessionCache: ({})       // league and date, session-only
   readonly property string apiUrl: Model.apiUrl
-  readonly property color urgentColor: root.bar ? root.bar.urgent : Color.urgent
+  readonly property color urgentColor: root.bar ? root.bar.urgent : Commons.Color.urgent
   // Panel-surface text color. The inherited barForeground tracks the bar's
   // wallpaper-tuned color when the bar runs transparent (dark text over dark
   // wallpaper), which vanishes on this panel's solid popup surface — the
   // shell's own panels read bar.foreground (theme text) for that reason.
-  readonly property color fg: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
 
   property string currentLeagueId: Model.defaultLeagueId
   // Aggregate view id: shows today's favorited-team games across every league
@@ -800,9 +801,9 @@ Panel {
   // any team color stays legible (dark navy lifts, bright colors pass unchanged)
   function teamColor(hex) {
     var h = (hex || "").replace("#", "")
-    if (!/^[0-9a-fA-F]{6}$/.test(h)) return Color.accent
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return Commons.Color.accent
     var c = Qt.rgba(parseInt(h.substring(0, 2), 16) / 255, parseInt(h.substring(2, 4), 16) / 255, parseInt(h.substring(4, 6), 16) / 255, 1)
-    var bg = Color.popups.background
+    var bg = Commons.Color.popups.background
     for (var i = 0; i < 4 && contrastRatio(c, bg) < 4.5; i++)
       c = Qt.rgba(c.r + (root.fg.r - c.r) * 0.35, c.g + (root.fg.g - c.g) * 0.35, c.b + (root.fg.b - c.b) * 0.35, 1)
     return c
@@ -1045,7 +1046,7 @@ Panel {
               iconText: ""
               tooltipText: root.trFn("Refresh")
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.refresh()
             }
@@ -1058,7 +1059,7 @@ Panel {
               iconText: ""
               tooltipText: root.trFn("Show Today")
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.goToday()
             }
@@ -1071,8 +1072,8 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               iconText: "\uf013"
               tooltipText: root.trFn("Settings")
-              foreground: root.showSettings ? Color.accent : root.fg
-              accent: Color.accent
+              foreground: root.showSettings ? Commons.Color.accent : root.fg
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: {
                 if (root.showSettings) { root.showSettings = false; return }
@@ -1104,7 +1105,7 @@ Panel {
                   width: row.implicitWidth + Style.space(16)
                   height: Style.space(28)
                   radius: Style.space(14)
-                  color: root.currentLeagueId == modelData.id ? Color.accent : "transparent"
+                  color: root.currentLeagueId == modelData.id ? Commons.Color.accent : "transparent"
                   border.width: root.currentLeagueId == modelData.id ? 0 : 1
                   border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                   Row {
@@ -1116,7 +1117,7 @@ Panel {
                       textFormat: Text.PlainText
                       id: leagueText
                       text: modelData.label
-                      color: root.currentLeagueId == modelData.id ? Color.background : root.fg
+                      color: root.currentLeagueId == modelData.id ? Commons.Color.background : root.fg
                       font.family: root.bar ? root.bar.fontFamily : Style.font.family
                       font.pixelSize: Style.font.caption
                       font.bold: root.currentLeagueId == modelData.id
@@ -1125,7 +1126,7 @@ Panel {
                       textFormat: Text.PlainText
                       visible: modelData.id !== "favs"
                       text: root.isLeagueFav(modelData.id) ? "\u2605" : "\u2606"
-                      color: root.currentLeagueId == modelData.id ? Color.background : (root.isLeagueFav(modelData.id) ? Color.accent : root.fg)
+                      color: root.currentLeagueId == modelData.id ? Commons.Color.background : (root.isLeagueFav(modelData.id) ? Commons.Color.accent : root.fg)
                       opacity: root.isLeagueFav(modelData.id) ? 1 : 0.6
                       font.pixelSize: Style.font.caption
                       MouseArea {
@@ -1151,7 +1152,7 @@ Panel {
               Layout.preferredHeight: Style.space(28)
               iconText: "\u2039"
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.shiftWeek(-7)
             }
@@ -1163,7 +1164,7 @@ Panel {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Style.space(52)
                 radius: Style.space(6)
-                color: root.selectedDay === index ? Color.accent : "transparent"
+                color: root.selectedDay === index ? Commons.Color.accent : "transparent"
                 border.width: root.selectedDay === index ? 0 : 1
                 border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                 clip: true
@@ -1181,7 +1182,7 @@ Panel {
                     textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.dayLabels[index]
-                    color: root.selectedDay === index ? Color.background : root.fg
+                    color: root.selectedDay === index ? Commons.Color.background : root.fg
                     opacity: root.selectedDay === index ? 1 : 0.7
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.caption
@@ -1192,7 +1193,7 @@ Panel {
                     textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: root.weekDates.length === 7 ? root.weekDates[index].getDate() : ""
-                    color: root.selectedDay === index ? Color.background : root.fg
+                    color: root.selectedDay === index ? Commons.Color.background : root.fg
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.bodySmall
                     font.bold: true
@@ -1204,7 +1205,7 @@ Panel {
                     width: 6
                     height: 6
                     radius: 3
-                    color: root.selectedDay === index ? Color.background : Color.accent
+                    color: root.selectedDay === index ? Commons.Color.background : Commons.Color.accent
                     opacity: root.selectedDay === index ? 1 : 0.9
                   }
                 }
@@ -1228,7 +1229,7 @@ Panel {
               Layout.preferredHeight: Style.space(28)
               iconText: "\u203A"
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.shiftWeek(7)
             }
@@ -1307,7 +1308,7 @@ Panel {
                 Rectangle {
                   width: Style.space(64); height: Style.space(7); radius: Style.space(3)
                   anchors.right: parent.right
-                  color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.15)
+                  color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.15)
                 }
 
                 SequentialAnimation on opacity {
@@ -1347,7 +1348,7 @@ Panel {
             height: visible ? implicitHeight : 0
             clip: true
             readonly property bool fieldHot: fieldHover.hovered || activeFocus
-            readonly property var fieldBorder: Border.controlSpec(activeFocus ? "focus" : (fieldHot ? "hover-cursor" : "normal"), root.fg, Color.accent)
+            readonly property var fieldBorder: Border.controlSpec(activeFocus ? "focus" : (fieldHot ? "hover-cursor" : "normal"), root.fg, Commons.Color.accent)
 
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Backspace) {
@@ -1364,7 +1365,7 @@ Panel {
 
             BorderSurface {
               anchors.fill: parent
-              color: Style.controlFill(filterField.activeFocus, filterField.fieldHot, root.fg, Color.accent)
+              color: Style.controlFill(filterField.activeFocus, filterField.fieldHot, root.fg, Commons.Color.accent)
               borderSpec: filterField.fieldBorder
               radius: Style.cornerRadius
             }
@@ -1463,7 +1464,7 @@ Panel {
                   visible: index === root.cursorIndex || flashing || color.a > 0 || (modelData && modelData.state === "in")
                   color: index === root.cursorIndex
                     ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
-                    : (flashing ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.28) : "transparent")
+                    : (flashing ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.28) : "transparent")
                   radius: Style.space(6)
                   Behavior on color { ColorAnimation { duration: 350 } }
                   Timer {
@@ -1522,8 +1523,8 @@ Panel {
                 }
                 Button {
                   iconText: modelData && root.isFav(modelData[firstSide].abbr, modelData._lg) ? "\u2605" : "\u2606"
-                  foreground: modelData && root.isFav(modelData[firstSide].abbr, modelData._lg) ? Color.accent : root.fg
-                  accent: Color.accent
+                  foreground: modelData && root.isFav(modelData[firstSide].abbr, modelData._lg) ? Commons.Color.accent : root.fg
+                  accent: Commons.Color.accent
                   fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
                   onClicked: if (modelData) root.toggleFav(modelData[firstSide].abbr, modelData._lg)
                 }
@@ -1543,7 +1544,7 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   text: modelData && modelData[firstSide] ? modelData[firstSide].score || "-" : "-"
-                  color: modelData && root.leads(modelData, firstSide) ? Color.accent : root.fg
+                  color: modelData && root.leads(modelData, firstSide) ? Commons.Color.accent : root.fg
                   opacity: isFinal && secondLeads ? 0.45 : 1
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.body
@@ -1579,8 +1580,8 @@ Panel {
                 }
                 Button {
                   iconText: modelData && root.isFav(modelData[secondSide].abbr, modelData._lg) ? "\u2605" : "\u2606"
-                  foreground: modelData && root.isFav(modelData[secondSide].abbr, modelData._lg) ? Color.accent : root.fg
-                  accent: Color.accent
+                  foreground: modelData && root.isFav(modelData[secondSide].abbr, modelData._lg) ? Commons.Color.accent : root.fg
+                  accent: Commons.Color.accent
                   fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
                   onClicked: if (modelData) root.toggleFav(modelData[secondSide].abbr, modelData._lg)
                 }
@@ -1600,7 +1601,7 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   text: modelData && modelData[secondSide] ? modelData[secondSide].score || "-" : "-"
-                  color: modelData && root.leads(modelData, secondSide) ? Color.accent : root.fg
+                  color: modelData && root.leads(modelData, secondSide) ? Commons.Color.accent : root.fg
                   opacity: isFinal && firstLeads ? 0.45 : 1
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.body
@@ -1635,7 +1636,7 @@ Panel {
                 iconText: "\u2039"
                 text: root.trFn("Back")
                 foreground: root.fg
-                accent: Color.accent
+                accent: Commons.Color.accent
                 fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
                 onClicked: root.showSettings = false
               }
@@ -1656,7 +1657,7 @@ Panel {
             PanelSectionHeader {
               width: parent.width
               text: root.trFn("Notifications")
-              foreground: Color.accent
+              foreground: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
             }
 
@@ -1666,7 +1667,7 @@ Panel {
               description: root.trFn("Notify when a favorited team's score changes")
               checked: root.notifyEnabled
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.setSetting("notifications", !root.notifyEnabled)
             }
@@ -1677,7 +1678,7 @@ Panel {
               description: root.trFn("Only notify for final scores")
               checked: root.notifyFinalsOnly
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.setSetting("notifyFinalsOnly", !root.notifyFinalsOnly)
             }
@@ -1693,7 +1694,7 @@ Panel {
                 { value: "60", label: "60 min" }
               ]
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onChanged: function(v) { root.setSetting("kickoffWindow", parseInt(v)) }
             }
@@ -1703,7 +1704,7 @@ Panel {
             PanelSectionHeader {
               width: parent.width
               text: root.trFn("Display")
-              foreground: Color.accent
+              foreground: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
             }
 
@@ -1713,7 +1714,7 @@ Panel {
               description: root.trFn("Spread and over/under on upcoming games")
               checked: root.showOdds
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.setSetting("showOdds", !root.showOdds)
             }
@@ -1724,7 +1725,7 @@ Panel {
               description: root.trFn("Hide games that have already ended")
               checked: root.hideFinished
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.setSetting("hideFinished", !root.hideFinished)
             }
@@ -1740,7 +1741,7 @@ Panel {
                 { value: "icon", label: "Icon only" }
               ]
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onChanged: function(v) { root.setSetting("barMode", v) }
             }
@@ -1755,7 +1756,7 @@ Panel {
                 { value: "home", label: "Home first" }
               ]
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onChanged: function(v) { root.setSetting("teamOrder", v) }
             }
@@ -1765,7 +1766,7 @@ Panel {
             PanelSectionHeader {
               width: parent.width
               text: root.trFn("General")
-              foreground: Color.accent
+              foreground: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
             }
 
@@ -1781,7 +1782,7 @@ Panel {
                 { value: "nl", label: "Nederlands" }
               ]
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onChanged: function(v) { root.setSetting("language", v) }
             }
@@ -1799,7 +1800,7 @@ Panel {
                 iconText: "\u2039"
                 text: root.trFn("Back")
                 foreground: root.fg
-                accent: Color.accent
+                accent: Commons.Color.accent
                 fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
                 onClicked: root.closeDetail()
               }
@@ -1865,7 +1866,7 @@ Panel {
                   anchors.horizontalCenter: parent.horizontalCenter
                   width: 36; height: 3; radius: 1.5
                   visible: root.detailTeams && root.detailTeams[root.detailFirst] && (root.detailTeams[root.detailFirst].color || "") !== ""
-                  color: root.detailTeams && root.detailTeams[root.detailFirst] ? root.teamColor(root.detailTeams[root.detailFirst].color) : Color.accent
+                  color: root.detailTeams && root.detailTeams[root.detailFirst] ? root.teamColor(root.detailTeams[root.detailFirst].color) : Commons.Color.accent
                 }
                 Text {
                   textFormat: Text.PlainText
@@ -1882,7 +1883,7 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     text: root.selectedGame && root.selectedGame[root.detailFirst] ? root.selectedGame[root.detailFirst].score : ""
-                    color: root.detailFlashing || root.leads(root.selectedGame, root.detailFirst) ? Color.accent : root.fg
+                    color: root.detailFlashing || root.leads(root.selectedGame, root.detailFirst) ? Commons.Color.accent : root.fg
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
@@ -1939,7 +1940,7 @@ Panel {
                   anchors.horizontalCenter: parent.horizontalCenter
                   width: 36; height: 3; radius: 1.5
                   visible: root.detailTeams && root.detailTeams[root.detailSecond] && (root.detailTeams[root.detailSecond].color || "") !== ""
-                  color: root.detailTeams && root.detailTeams[root.detailSecond] ? root.teamColor(root.detailTeams[root.detailSecond].color) : Color.accent
+                  color: root.detailTeams && root.detailTeams[root.detailSecond] ? root.teamColor(root.detailTeams[root.detailSecond].color) : Commons.Color.accent
                 }
                 Text {
                   textFormat: Text.PlainText
@@ -1956,7 +1957,7 @@ Panel {
                   Text {
                     textFormat: Text.PlainText
                     text: root.selectedGame && root.selectedGame[root.detailSecond] ? root.selectedGame[root.detailSecond].score : ""
-                    color: root.detailFlashing || root.leads(root.selectedGame, root.detailSecond) ? Color.accent : root.fg
+                    color: root.detailFlashing || root.leads(root.selectedGame, root.detailSecond) ? Commons.Color.accent : root.fg
                     font.family: root.bar ? root.bar.fontFamily : Style.font.family
                     font.pixelSize: Style.font.subtitle
                     font.bold: true
@@ -2019,7 +2020,7 @@ Panel {
               width: parent.width
               horizontalAlignment: Text.AlignHCenter
               text: root.detailTeams ? root.detailTeams.situation : ""
-              color: Color.accent
+              color: Commons.Color.accent
               font.family: root.bar ? root.bar.fontFamily : Style.font.family
               font.pixelSize: Style.font.caption
               font.bold: true
@@ -2069,14 +2070,14 @@ Panel {
                 Layout.fillWidth: true
                 height: Style.space(28)
                 radius: Style.space(6)
-                color: root.detailTab === 0 ? Color.accent : "transparent"
+                color: root.detailTab === 0 ? Commons.Color.accent : "transparent"
                 border.width: root.detailTab === 0 ? 0 : 1
                 border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                 Text {
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: root.trFn("Overall")
-                  color: root.detailTab === 0 ? Color.background : root.fg
+                  color: root.detailTab === 0 ? Commons.Color.background : root.fg
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: root.detailTab === 0
@@ -2087,14 +2088,14 @@ Panel {
                 Layout.fillWidth: true
                 height: Style.space(28)
                 radius: Style.space(6)
-                color: root.detailTab === 1 ? Color.accent : "transparent"
+                color: root.detailTab === 1 ? Commons.Color.accent : "transparent"
                 border.width: root.detailTab === 1 ? 0 : 1
                 border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                 Text {
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: root.trFn("Players")
-                  color: root.detailTab === 1 ? Color.background : root.fg
+                  color: root.detailTab === 1 ? Commons.Color.background : root.fg
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: root.detailTab === 1
@@ -2105,14 +2106,14 @@ Panel {
                 Layout.fillWidth: true
                 height: Style.space(28)
                 radius: Style.space(6)
-                color: root.detailTab === 2 ? Color.accent : "transparent"
+                color: root.detailTab === 2 ? Commons.Color.accent : "transparent"
                 border.width: root.detailTab === 2 ? 0 : 1
                 border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                 Text {
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: root.trFn("Plays")
-                  color: root.detailTab === 2 ? Color.background : root.fg
+                  color: root.detailTab === 2 ? Commons.Color.background : root.fg
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: root.detailTab === 2
@@ -2123,14 +2124,14 @@ Panel {
                 Layout.fillWidth: true
                 height: Style.space(28)
                 radius: Style.space(6)
-                color: root.detailTab === 3 ? Color.accent : "transparent"
+                color: root.detailTab === 3 ? Commons.Color.accent : "transparent"
                 border.width: root.detailTab === 3 ? 0 : 1
                 border.color: Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.18)
                 Text {
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
                   text: root.trFn("Insights")
-                  color: root.detailTab === 3 ? Color.background : root.fg
+                  color: root.detailTab === 3 ? Commons.Color.background : root.fg
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.caption
                   font.bold: root.detailTab === 3
@@ -2187,7 +2188,7 @@ Panel {
               visible: root.detailStale
               text: root.trFn("Retry")
               foreground: root.fg
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
               onClicked: root.loadDetail()
             }
@@ -2224,8 +2225,8 @@ Panel {
                         readonly property real numF: Math.max(0, root.statNum(modelData[root.detailFirst]))
                         readonly property real numS: Math.max(0, root.statNum(modelData[root.detailSecond]))
                         readonly property real shareF: numF + numS > 0 ? numF / (numF + numS) : 0
-                        readonly property color firstCol: root.detailTeams && (root.detailTeams[root.detailFirst].color || "") !== "" ? root.teamColor(root.detailTeams[root.detailFirst].color) : Color.accent
-                        readonly property color secondCol: root.detailTeams && (root.detailTeams[root.detailSecond].color || "") !== "" ? root.teamColor(root.detailTeams[root.detailSecond].color) : Color.accent
+                        readonly property color firstCol: root.detailTeams && (root.detailTeams[root.detailFirst].color || "") !== "" ? root.teamColor(root.detailTeams[root.detailFirst].color) : Commons.Color.accent
+                        readonly property color secondCol: root.detailTeams && (root.detailTeams[root.detailSecond].color || "") !== "" ? root.teamColor(root.detailTeams[root.detailSecond].color) : Commons.Color.accent
                         width: parent.width
                         height: statRow.implicitHeight + Style.space(4)
                         color: index % 2 === 1 ? Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.04) : "transparent"
@@ -2574,14 +2575,14 @@ Repeater {
                           Layout.preferredWidth: resultText.implicitWidth + Style.space(8)
                           height: Style.space(16)
                           radius: 3
-                          color: modelData.isScore ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.15) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
+                          color: modelData.isScore ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.15) : Qt.rgba(root.fg.r, root.fg.g, root.fg.b, 0.08)
                           visible: modelData.displayResult || modelData.result || modelData.shortDisplayResult
                           Text {
                             textFormat: Text.PlainText
                             id: resultText
                             anchors.centerIn: parent
                             text: modelData.displayResult || modelData.shortDisplayResult || modelData.result || ""
-                            color: modelData.isScore ? Color.accent : root.fg
+                            color: modelData.isScore ? Commons.Color.accent : root.fg
                             opacity: modelData.isScore ? 1 : 0.7
                             font.pixelSize: Style.font.caption
                             font.bold: modelData.isScore
@@ -2595,10 +2596,10 @@ Repeater {
                           required property int index
                           width: parent.width
                           height: drivePlayRow.implicitHeight + Style.space(6)
-                        color: modelData.scoringPlay ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.10) : "transparent"
+                        color: modelData.scoringPlay ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.10) : "transparent"
                         radius: 4
                         border.width: modelData.scoringPlay ? 1 : 0
-                        border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.25)
+                        border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.25)
                           RowLayout {
                             id: drivePlayRow
                             anchors.fill: parent
@@ -2629,12 +2630,12 @@ Repeater {
                               textFormat: Text.PlainText
                               Layout.fillWidth: true
                               text: modelData.text || modelData.description || ""
-                              color: modelData.scoringPlay ? Color.accent : root.fg
+                              color: modelData.scoringPlay ? Commons.Color.accent : root.fg
                               font.pixelSize: Style.font.caption
                               wrapMode: Text.WordWrap
                               opacity: modelData.scoringPlay ? 1 : 0.85
                             }
-                            Text { textFormat: Text.PlainText; visible: modelData.scoringPlay; text: "\u25CF"; color: Color.accent; font.pixelSize: Style.font.caption; Layout.alignment: Qt.AlignTop }
+                            Text { textFormat: Text.PlainText; visible: modelData.scoringPlay; text: "\u25CF"; color: Commons.Color.accent; font.pixelSize: Style.font.caption; Layout.alignment: Qt.AlignTop }
                           }
                         }
                       }
@@ -2653,10 +2654,10 @@ Repeater {
                       required property int index
                       width: parent.width
                       height: playRow.implicitHeight + Style.space(6)
-                      color: modelData.scoringPlay ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.10) : "transparent"
+                      color: modelData.scoringPlay ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.10) : "transparent"
                       radius: 4
                       border.width: modelData.scoringPlay ? 1 : 0
-                      border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.25)
+                      border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.25)
                       RowLayout {
                         id: playRow
                         anchors.fill: parent
@@ -2687,7 +2688,7 @@ Repeater {
                           textFormat: Text.PlainText
                           Layout.fillWidth: true
                           text: modelData.text || modelData.description || modelData.shortText || ""
-                          color: modelData.scoringPlay ? Color.accent : root.fg
+                          color: modelData.scoringPlay ? Commons.Color.accent : root.fg
                           font.pixelSize: Style.font.caption
                           wrapMode: Text.WordWrap
                           opacity: modelData.scoringPlay ? 1 : 0.85
@@ -2696,7 +2697,7 @@ Repeater {
                           textFormat: Text.PlainText
                           visible: modelData.scoringPlay
                           text: "\u25CF"
-                          color: Color.accent
+                          color: Commons.Color.accent
                           font.pixelSize: Style.font.caption
                           Layout.alignment: Qt.AlignTop
                         }
@@ -2750,7 +2751,7 @@ Repeater {
                             Text { textFormat: Text.PlainText; text: leader && leader.athlete ? (leader.athlete.displayName || leader.athlete.shortName) : ""; color: root.fg; font.pixelSize: Style.font.caption; elide: Text.ElideRight; font.bold: true }
                             Text { textFormat: Text.PlainText; text: (leader && leader.athlete && leader.athlete.position ? leader.athlete.position.abbreviation + " \u00b7 " : "") + (modelData.displayName || modelData.name || ""); color: root.fg; opacity: 0.5; font.pixelSize: Style.font.caption }
                           }
-                          Text { textFormat: Text.PlainText; text: leader ? (leader.displayValue || leader.value || "") : ""; color: Color.accent; font.pixelSize: Style.font.caption; font.bold: true; font.family: "Monospace" }
+                          Text { textFormat: Text.PlainText; text: leader ? (leader.displayValue || leader.value || "") : ""; color: Commons.Color.accent; font.pixelSize: Style.font.caption; font.bold: true; font.family: "Monospace" }
                         }
                       }
                     }
@@ -2778,7 +2779,7 @@ Repeater {
                         anchors.fill: parent
                         anchors.margins: Style.space(6)
                         text: (modelData.clock ? modelData.clock.displayValue + " " : "") + (modelData.text || modelData.description || "")
-                        color: modelData.scoringPlay ? Color.accent : root.fg
+                        color: modelData.scoringPlay ? Commons.Color.accent : root.fg
                         font.pixelSize: Style.font.caption
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
@@ -2792,7 +2793,7 @@ Repeater {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     text: root.detailPlays && root.detailPlays.length > 5 ? "See Plays tab for full list \u2192" : ""
-                    color: Color.accent
+                    color: Commons.Color.accent
                     opacity: 0.6
                     font.pixelSize: Style.font.caption
                     visible: root.detailPlays && root.detailPlays.length > 5
@@ -2848,20 +2849,20 @@ Repeater {
                           width: parent.width
                           height: Style.space(20)
                           property bool isCurrent: (root.selectedGame && ((String(modelData.id) === String(root.selectedGame.away.id)) || (String(modelData.id) === String(root.selectedGame.home.id)))) || (modelData.team && root.selectedGame && (modelData.team.indexOf(root.selectedGame.away.abbr) >= 0 || modelData.team.indexOf(root.selectedGame.home.abbr) >= 0))
-                          color: isCurrent ? Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.18) : "transparent"
+                          color: isCurrent ? Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.18) : "transparent"
                           radius: 2
                           border.width: isCurrent ? 1 : 0
-                          border.color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.35)
+                          border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.35)
                           RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: Style.space(6)
                             anchors.rightMargin: Style.space(6)
                             spacing: Style.space(8)
-                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(16); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["rank"]) !== "" ? root.standingsStat(modelData, ["rank"]) : String(modelData._rank); color: isCurrent ? Color.accent : root.fg; opacity: isCurrent ? 1 : 0.5; font.pixelSize: Style.font.caption; font.family: "Monospace" }
-                            Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.team || modelData.displayName || ""; color: isCurrent ? Color.accent : root.fg; font.pixelSize: Style.font.caption; elide: Text.ElideRight; font.bold: isCurrent }
-                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["wins","W"]); color: isCurrent ? Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
-                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["losses","L"]); color: isCurrent ? Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
-                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["ties","T"]); color: isCurrent ? Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
+                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(16); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["rank"]) !== "" ? root.standingsStat(modelData, ["rank"]) : String(modelData._rank); color: isCurrent ? Commons.Color.accent : root.fg; opacity: isCurrent ? 1 : 0.5; font.pixelSize: Style.font.caption; font.family: "Monospace" }
+                            Text { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.team || modelData.displayName || ""; color: isCurrent ? Commons.Color.accent : root.fg; font.pixelSize: Style.font.caption; elide: Text.ElideRight; font.bold: isCurrent }
+                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["wins","W"]); color: isCurrent ? Commons.Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
+                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["losses","L"]); color: isCurrent ? Commons.Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
+                            Text { textFormat: Text.PlainText; Layout.preferredWidth: Style.space(20); horizontalAlignment: Text.AlignHCenter; text: root.standingsStat(modelData, ["ties","T"]); color: isCurrent ? Commons.Color.accent : root.fg; opacity: isCurrent ? 1 : 0.6; font.pixelSize: Style.font.caption; font.family: "Monospace"; font.bold: isCurrent }
                           }
                         }
                       }
@@ -2913,7 +2914,7 @@ Repeater {
                       required property var modelData
                       width: parent.width
                       text: "\u25B6 " + (modelData.headline || modelData.title || "")
-                      color: Color.accent
+                      color: Commons.Color.accent
                       font.pixelSize: Style.font.caption
                       elide: Text.ElideRight
                       wrapMode: Text.WordWrap
@@ -2928,7 +2929,7 @@ Repeater {
                       required property var modelData
                       width: parent.width
                       text: "\u25B6 " + (modelData.headline || modelData.description || "")
-                      color: Color.accent
+                      color: Commons.Color.accent
                       font.pixelSize: Style.font.caption
                       elide: Text.ElideRight
                       wrapMode: Text.WordWrap
