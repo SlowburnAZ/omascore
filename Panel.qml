@@ -705,7 +705,7 @@ Panel {
   function dconfRead(key, cb) { root.dconfQueue.push({ key: key, cb: cb, write: null }); root.pumpDconf() }
   function dconfWrite(key, str, cb) { root.dconfQueue.push({ key: key, cb: cb, write: str }); root.pumpDconf() }
   function pumpDconf() {
-    if (dconfProc.running || !root.dconfQueue.length) return
+    if (root.curDconf || dconfProc.running || !root.dconfQueue.length) return
     var job = root.dconfQueue.shift()
     root.curDconf = job
     dconfProc.running = false
@@ -719,14 +719,18 @@ Panel {
     command: []
     stdout: StdioCollector { id: dconfOut; waitForEnd: true }
     onExited: function(exitCode) {
-      var job = root.curDconf
-      root.curDconf = null
+      const job = root.curDconf
       if (!job) return
-      if (job.write !== null) {
-        if (exitCode !== 0) console.log("OmaScore: dconf write failed; favorites session-only this run")
-        if (job.cb) job.cb(exitCode === 0)
-      } else {
-        job.cb(exitCode === 0 ? String(dconfOut.text) : "")
+      try {
+        if (job.write !== null) {
+          if (exitCode !== 0) console.log("OmaScore: dconf write failed; favorites session-only this run")
+          if (job.cb) job.cb(exitCode === 0)
+        } else {
+          job.cb(exitCode === 0 ? String(dconfOut.text) : "")
+        }
+      } finally {
+        root.curDconf = null
+        Qt.callLater(root.pumpDconf)
       }
     }
   }
