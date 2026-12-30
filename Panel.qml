@@ -64,10 +64,8 @@ Panel {
   readonly property bool detailFlashing: root.flashTick >= 0 && root.selectedGame !== null && (root.scoreFlash[root.selectedGame.id] || 0) > 0 && new Date().getTime() - root.scoreFlash[root.selectedGame.id] < 700
   onDetailFlashingChanged: if (root.detailFlashing) detailFlashExpire.restart()
   property int cursorIndex: -1
-  property string confFetchLeague: ""
   property var confGroups: null
   property string confGroupsLeague: ""
-  property string lastFetchedDay: ""    // day of the payload parseGames is about to receive
   readonly property int liveBoardMaxAge: 150000  // shared board older than this is stale
   // Bumped every time a board slot lands: noteScoreboard() mutates plain JS
   // (untracked by bindings), so bar derivations reading barSlots() watch this
@@ -98,7 +96,7 @@ Panel {
     for (var i = 0; i < leagues.length; i++) {
       var lg = leagues[i]
       var e = Model.liveBoardEntry(lg, today, root.liveBoardMaxAge)
-      out.push({ lg: lg, games: e ? e.games : (lg === root.currentLeagueId ? root.games : []) })
+      out.push({ lg: lg, games: e ? e.games : (root.scoreKey === lg + "|" + today ? root.games : []) })
     }
     return out
   }
@@ -243,7 +241,9 @@ Panel {
   // Favorites persist in dconf (see saveFavorites); the pre-dconf state files
   // are no longer read or written. Notification claims + kickoff marks live in
   // Model (shared across panels) — see requestNotification.
-  property var sessionCache: ({})       // per-league scoreboard paint cache, session-only
+  property string scoreKey: ""
+  property bool scoreFromCache: false
+  property var sessionCache: ({})       // league and date, session-only
   readonly property string apiUrl: Model.apiUrl
   readonly property color urgentColor: root.bar ? root.bar.urgent : Color.urgent
   // Panel-surface text color. The inherited barForeground tracks the bar's
@@ -296,9 +296,7 @@ Panel {
   // Week dots: seven sequential single-day scoreboard fetches (ESPN has no
   // working date-range syntax), pumped one at a time so at most one is ever
   // in flight. Results land progressively — dots appear day by day.
-  property string weekFetchLeague: ""
-  property var weekQueue: []          // entries {idx, dateStr} still to scan
-  property int weekDayIdx: -1         // day index of the in-flight scan fetch
+  property var weekScan: null
   property var weekDotsCache: ({})    // "leagueId|weekStartStr" -> hasGames
 
   property var selectedGame: null
@@ -391,7 +389,7 @@ Panel {
     if (id == root.currentLeagueId) return
     root.currentLeagueId = id
     root.filterText = ""
-    root.selectedGame = null; root.detailStats = null; root.detailTeams = null; root.detailPlayers = null; root.detailPlayerGroups = null
+    root.closeDetail()
     root.games = []; root.lastError = ""
     root.prevScores = ({})
     Model.resetKickoffMarks()
@@ -421,62 +419,66 @@ Panel {
   function selectDay(idx) { if (idx < 0 || idx > 6) return; root.selectedDay = idx; root.cursorIndex = -1; root.refreshSelected() }
   function goToday() { if (root.todayIndex >= 0) root.selectDay(root.todayIndex); else root.initWeek() }
   function checkWeekGames() {
-    if (root.favView) return
-    if (!root.weekDateStrs || root.weekDateStrs.length !== 7) return
-    var key = root.currentLeagueId + "|" + root.weekDateStrs[0]
+    weekDayProc.cancel()
+    root.weekScan = null
+    if (root.favView || root.weekDateStrs.length !== 7) return
+    const lg = root.currentLeagueId
+    const key = lg + "|" + root.weekDateStrs[0]
     if (root.weekDotsCache[key]) {
       root.hasGames = root.weekDotsCache[key].slice()
       return
     }
-    root.weekFetchLeague = root.currentLeagueId
-    root.hasGames = [false,false,false,false,false,false,false]
-    var queue = []
-    for (var i = 0; i < 7; i++) {
-      if (Model.fetchArgs(root.weekDateStrs[i], root.currentLeagueId)) queue.push({ idx: i, dateStr: root.weekDateStrs[i] })
+    const queue = []
+    for (let i = 0; i < root.weekDateStrs.length; i++) {
+      const ds = root.weekDateStrs[i]
+      const args = Model.fetchArgs(ds, lg)
+      if (args) queue.push({ key: lg + "|" + ds, idx: i, args: args })
     }
-    root.weekQueue = queue
+    root.weekScan = { key: key, queue: queue, failed: queue.length !== 7 }
     root.pumpWeek()
   }
-  // Next scan day, or — when the queue drained — cache the dots. The
-  // selection stays where the user put it: an empty day shows
-  // "No games X — next up Y" instead of yanking the selector elsewhere.
-  // Abandoned scans (league switched mid-scan) exit without touching state.
+
   function pumpWeek() {
-    if (root.weekFetchLeague !== root.currentLeagueId) { root.weekQueue = []; return }
-    if (weekDayProc.running || root.weekQueue.length === 0) {
-      if (root.weekQueue.length === 0 && root.weekFetchLeague === root.currentLeagueId) {
-        var key = root.currentLeagueId + "|" + (root.weekDateStrs[0] || "")
-        root.weekDotsCache[key] = root.hasGames.slice()
-        var keys = Object.keys(root.weekDotsCache)
-        if (keys.length > 8) delete root.weekDotsCache[keys[0]]
-        console.log("OmaScore: week scan done for", root.weekFetchLeague, JSON.stringify(root.hasGames))
-      }
-      return
+    const scan = root.weekScan
+    if (!scan) return
+    if (scan.queue.length) {
+      weekDayProc.submit(scan.queue.shift())
+    } else {
+      root.weekScan = null
+      if (scan.failed) return
+      root.weekDotsCache[scan.key] = root.hasGames.slice()
+      const keys = Object.keys(root.weekDotsCache)
+      if (keys.length > 8) delete root.weekDotsCache[keys[0]]
     }
-    var next = root.weekQueue.shift()
-    root.weekDayIdx = next.idx
-    weekDayProc.running = false
-    weekDayProc.command = Model.fetchArgs(next.dateStr, root.weekFetchLeague)
-    weekDayProc.running = true
   }
+
   function refreshSelected() {
-    // favs view paints today's favorites from the shared board and tops up
-    // every covered league — the day selector does not apply to it
-    if (root.favView) { root.refreshFavs(); root.refreshBarFeed(); return }
-    var ds = root.weekDateStrs[root.selectedDay] || ""
-    if (!ds) return
-    root.lastFetchedDay = ds
-    // session cache: paint the last payload for this league while the fresh fetch runs
-    if (root.games.length === 0 && root.sessionCache[root.currentLeagueId]) root.parseGames(root.sessionCache[root.currentLeagueId], true)
-    var args = Model.fetchArgs(ds, root.currentLeagueId)
-    if (!args) {
-      // Invalid date string (e.g. a malformed ymd): never fail silently —
-      // a quiet return here idles on the skeleton with no error.
-      console.log("OmaScore: bad date string", ds, "for", root.currentLeagueId)
-      if (root.games.length === 0) root.lastError = "Couldn't load scores"
+    if (root.favView) {
+      fetchProc.cancel()
+      root.scoreKey = ""
+      root.scoreFromCache = false
+      root.refreshFavs()
+      root.refreshBarFeed()
       return
     }
-    fetchProc.running = false; fetchProc.command = args; fetchProc.running = true
+    const ds = root.weekDateStrs[root.selectedDay] || ""
+    const lg = root.currentLeagueId
+    const key = lg + "|" + ds
+    if (key !== root.scoreKey) {
+      root.scoreKey = key
+      root.games = []
+      root.lastError = ""
+      root.scoreFromCache = Boolean(root.sessionCache[key])
+      root.prevScores = ({})
+      if (root.scoreFromCache) root.parseGames(root.sessionCache[key], null)
+    }
+    const args = Model.fetchArgs(ds, lg)
+    if (!args) {
+      fetchProc.cancel()
+      if (ds) root.lastError = "Couldn't load scores"
+      return
+    }
+    fetchProc.submit({ key: key, day: ds, league: lg, args: args })
   }
   // Favorites aggregate: today's favorited-team games from every covered
   // league's board slot. Rows are shallow copies tagged with _lg (their real
@@ -520,16 +522,20 @@ Panel {
     if (scrollArea.contentItem) scrollArea.contentItem.contentY = 0
     root.detailLeaders = []; root.detailPlays = []; root.detailDrives = []; root.detailStandings = null; root.detailInjuries = []; root.detailNews = []; root.detailVideos = []; root.detailPredictor = null
     root.detailError = ""; root.detailLoading = true; root.detailTab = 0; root.detailRefreshing = false
-    detailProc.running = false; detailProc.command = ["curl", "-fsS", "--max-time", "10", "--max-filesize", Model.MAX_BYTES, url]; detailProc.running = true
-    if (Model.leagueFor(lg).sport === "soccer") {
-      root.confFetchLeague = lg
-      var L = Model.leagueFor(lg)
-      standingsProc.running = false
-      standingsProc.command = ["curl", "-fsS", "--max-time", "10", "--max-filesize", Model.MAX_BYTES, Model.standingsUrlFor(L.sport, L.league)]
-      standingsProc.running = true
+    detailProc.cancel()
+    standingsProc.cancel()
+    root.requestDetail(game.id, lg, url)
+    const league = Model.leagueFor(lg)
+    if (league.sport === "soccer") {
+      standingsProc.submit({
+        key: lg + "|" + game.id, league: lg, eventId: game.id,
+        args: ["curl", "-fsS", "--max-time", "10", "--max-filesize", Model.MAX_BYTES, Model.standingsUrlFor(league.sport, league.league)]
+      })
     }
   }
   function closeDetail() {
+    detailProc.cancel()
+    standingsProc.cancel()
     root.selectedGame = null; root.detailStats = null; root.detailTeams = null; root.detailPlayers = null; root.detailPlayerGroups = null
     if (scrollArea.contentItem) scrollArea.contentItem.contentY = 0
     root.detailLeaders = []; root.detailPlays = []; root.detailDrives = []; root.detailStandings = null; root.detailInjuries = []; root.detailNews = []; root.detailVideos = []; root.detailPredictor = null
@@ -541,11 +547,20 @@ Panel {
   // swaps the data in place when the payload lands. Failures keep old data.
   function refreshDetailQuiet() {
     if (!root.selectedGame || !Model.validEventId(root.selectedGame.id)) return
-    if (detailProc.running || root.detailLoading || root.detailRefreshing) return
+    if (detailProc.busy || root.detailLoading || root.detailRefreshing) return
     var url = Model.summaryUrl(root.selectedGame.id, root.selectedGame._lg || root.currentLeagueId)
     if (!url) return
     root.detailRefreshing = true
-    detailProc.running = false; detailProc.command = ["curl", "-fsS", "--max-time", "10", "--max-filesize", Model.MAX_BYTES, url]; detailProc.running = true
+    root.requestDetail(root.selectedGame.id, root.detailLeague, url)
+  }
+  function requestDetail(id, league, url) {
+    detailProc.submit({
+      key: league + "|" + id, league: league, eventId: id,
+      args: ["curl", "-fsS", "--max-time", "10", "--max-filesize", Model.MAX_BYTES, url]
+    })
+  }
+  function matchesDetail(request) {
+    return root.selectedGame !== null && root.detailLeague === request.league && root.selectedGame.id === request.eventId
   }
   function parseDetail(raw) {
     var quiet = root.detailRefreshing
@@ -574,7 +589,7 @@ Panel {
   // panel is browsing that league; the needsFetch stagger costs ~one request
   // per covered league per poll interval across the whole process.
   property var barFeedQueue: []
-  property string barFeedLeague: ""
+  property var barFeedRequest: null
   function refreshBarFeed() {
     var today = Model.ymd(new Date())
     var leagues = root.barLeagues()
@@ -582,7 +597,7 @@ Panel {
     for (var i = 0; i < leagues.length; i++) {
       if (!Model.liveBoardNeedsFetch(leagues[i], today, root.pollInterval - 2000)) continue
       var args = Model.fetchArgs(today, leagues[i])
-      if (args) queue.push({ lg: leagues[i], args: args })
+      if (args) queue.push({ league: leagues[i], day: today, args: args })
     }
     root.barFeedQueue = queue
     root.pumpBarFeed()
@@ -590,7 +605,7 @@ Panel {
   function pumpBarFeed() {
     if (barFeedProc.running || root.barFeedQueue.length === 0) return
     var next = root.barFeedQueue.shift()
-    root.barFeedLeague = next.lg
+    root.barFeedRequest = next
     barFeedProc.command = next.args
     barFeedProc.running = true
   }
@@ -604,7 +619,8 @@ Panel {
         if (t !== null && t.trim()) {
           try {
             var r = Model.parseGames(t)
-            Model.noteScoreboard(root.barFeedLeague, Model.ymd(new Date()), r.games)
+            if (r.error !== "Parse error")
+              Model.noteScoreboard(root.barFeedRequest.league, root.barFeedRequest.day, r.games)
             root.recount()
             root.boardRev++
             if (root.favView) root.refreshFavs()
@@ -649,16 +665,23 @@ Panel {
       }
     }
   }
-  function parseGames(raw, silent) {
-    var txt = String(raw||"").trim()
-    // empty response = failed fetch (curl -f swallows HTTP errors): keep last good list
-    if (!txt) { root.recount(); return }
+  function parseGames(raw, request) {
     try {
-      var r = Model.parseGames(txt)
+      const r = Model.parseGames(raw)
+      if (r.error === "Parse error") {
+        root.lastError = r.error
+        return
+      }
       root.games = root.sorted(r.games)
       // share the fresh scoreboard process-wide (silent parses paint stale
       // session data and must not pollute the shared board)
-      if (!silent) Model.noteScoreboard(root.currentLeagueId, root.lastFetchedDay, r.games)
+      if (request) {
+        Model.noteScoreboard(request.league, request.day, r.games)
+        root.scoreFromCache = false
+        root.sessionCache[request.key] = raw
+        const keys = Object.keys(root.sessionCache)
+        if (keys.length > 16) delete root.sessionCache[keys[0]]
+      }
       root.lastError = r.error
       // keep the open detail's score/status current; the header reads selectedGame
       if (root.selectedGame !== null) {
@@ -673,7 +696,7 @@ Panel {
         }
       }
       root.recount()
-      if (!silent) root.checkScoreNotifications(r.games)
+      if (request) root.checkScoreNotifications(r.games)
     } catch (e) { root.lastError = "Parse error" }
   }
   // dconf is persistence only: write-through on change, one read at startup.
@@ -813,70 +836,51 @@ Panel {
     return ""
   }
 
-  Process {
+  ScoreRequest {
     id: fetchProc
-    command: []
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var t = root.gated(text)
-        if (t === null) return
-        if (!t.trim()) {
-          // curl -f yields no output on HTTP/network failure: surface it
-          // instead of idling on the skeleton (games empty, lastError "").
-          console.log("OmaScore: scoreboard fetch empty for", root.currentLeagueId, root.lastFetchedDay)
-          if (root.games.length === 0) root.lastError = "Couldn't load scores"
-          return
-        }
-        root.parseGames(t)
-        // session paint cache (memory-only; nothing hits disk)
-        if (t.trim()) root.sessionCache[root.currentLeagueId] = t
+    onCompleted: function(request, output, ok) {
+      if (root.favView || request.key !== root.scoreKey) return
+      const text = root.gated(output)
+      if (!ok || text === null || !text.trim()) {
+        root.lastError = "Couldn't load scores"
+        return
       }
-    }
-    stderr: StdioCollector { id: fetchErr; waitForEnd: true }
-    onExited: function(exitCode) {
-      // Diagnostic only: results are processed in onStreamFinished above.
-      if (exitCode !== 0) console.log("OmaScore: curl exit", exitCode, "for", root.currentLeagueId, root.lastFetchedDay, String(fetchErr.text).slice(-200))
+      root.parseGames(text, request)
     }
   }
 
-  Process {
+  ScoreRequest {
     id: weekDayProc
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        // abandon a scan for a league we've already left
-        if (root.weekFetchLeague !== root.currentLeagueId) { root.weekQueue = []; return }
-        weekDayProc.running = false
-        var t = root.gated(text)
-        // one bad day must not stall the other six: skip it and keep pumping
-        if (t !== null && t.trim() && root.weekDayIdx >= 0 && root.weekDayIdx < 7) {
-          try {
-            var r = Model.parseGames(t)
-            var h = root.hasGames.slice()
-            h[root.weekDayIdx] = r.games.length > 0
-            root.hasGames = h
-          } catch (e) {
-            console.log("OmaScore: week scan parse failed for", root.weekFetchLeague, root.weekDayIdx)
-          }
-        }
-        root.pumpWeek()
+    onCompleted: function(request, output, ok) {
+      const scan = root.weekScan
+      if (!scan) return
+      const text = root.gated(output)
+      try {
+        if (!ok || text === null || !text.trim()) throw new Error("Scoreboard unavailable")
+        const result = Model.parseGames(text)
+        if (result.error === "Parse error") throw new Error(result.error)
+        const dots = root.hasGames.slice()
+        dots[request.idx] = result.games.length > 0
+        root.hasGames = dots
+      } catch (error) {
+        scan.failed = true
       }
+      root.pumpWeek()
     }
   }
 
-  Process {
+  ScoreRequest {
     id: detailProc
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var t = root.gated(text)
-        if (t === null) {
-          if (root.detailRefreshing) { root.detailRefreshing = false; return }
-          root.detailError = root.trFn("Response too large"); root.detailLoading = false; return
-        }
-        root.parseDetail(t)
+    onCompleted: function(request, output, ok) {
+      if (!root.matchesDetail(request)) return
+      const text = root.gated(output)
+      if (text === null) {
+        if (root.detailRefreshing) { root.detailRefreshing = false; return }
+        root.detailError = root.trFn("Response too large")
+        root.detailLoading = false
+        return
       }
+      root.parseDetail(ok ? text : "")
     }
   }
 
@@ -884,25 +888,19 @@ Panel {
     id: notifProc
   }
 
-  Process {
+  ScoreRequest {
     id: standingsProc
-    command: []
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var t = root.gated(text)
-        if (t === null) return
-        try {
-          if (root.selectedGame && root.confFetchLeague === root.currentLeagueId) {
-            var r = Model.parseStandingsGroups(t)
-            if (r.groups.length) {
-              root.confGroups = r.groups
-              root.confGroupsLeague = root.currentLeagueId
-              root.detailStandings = r
-            }
-          }
-        } catch (e) {}
-      }
+    onCompleted: function(request, output, ok) {
+      if (!ok || !root.matchesDetail(request)) return
+      const text = root.gated(output)
+      if (text === null) return
+      try {
+        const r = Model.parseStandingsGroups(text)
+        if (!r.groups.length) return
+        root.confGroups = r.groups
+        root.confGroupsLeague = request.league
+        root.detailStandings = r
+      } catch (error) {}
     }
   }
 
@@ -1256,13 +1254,14 @@ Panel {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: {
+              if (root.games.length > 0) return root.trFn("Stale data")
               if (root.lastError !== "No games scheduled") return root.trFn(root.lastError)
               var day = root.weekDates.length === 7 ? root.dayLabels[root.selectedDay] + " " + root.weekDates[root.selectedDay].getDate() : root.trFn("this day")
               var nxt = Model.nextSelectedDay(root.hasGames, root.selectedDay)
               if (nxt >= 0) return root.trFn("No games %1 \u2014 next up %2", day, root.dayLabels[nxt])
               return root.trFn("No games %1 \u2014 try \u203A for next week", day)
             }
-            visible: root.lastError !== "" && root.games.length === 0 && root.listVisible
+            visible: root.listVisible && (root.lastError !== "" || (root.scoreFromCache && root.games.length > 0))
             color: root.lastError === "No games scheduled" ? root.fg : root.urgentColor
             opacity: root.lastError === "No games scheduled" ? 0.6 : 1
             font.family: root.bar ? root.bar.fontFamily : Style.font.family
