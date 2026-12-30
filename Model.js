@@ -453,8 +453,8 @@ function parseGames(raw) {
     var txt = String(raw || "").trim()
     if (!txt) return { games: [], error: "" }
     var data = parseBoundedJson(txt)
-    if (!data || typeof data !== "object") return { games: [], error: "Parse error" }
-    var events = Array.isArray(data.events) ? data.events.slice(0, MAX_EVENTS) : []
+    if (!data || !Array.isArray(data.events)) return { games: [], error: "Parse error" }
+    var events = data.events.slice(0, MAX_EVENTS)
     var out = []
     for (var i = 0; i < events.length; i++) {
         var ev = events[i]
