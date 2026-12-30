@@ -10,6 +10,7 @@ case ${1:-scores} in
     scores) scenario=score-requests; fixture=score-fixture ;;
     notifications) scenario=notifications; fixture=notification-fixture ;;
     persistence) scenario=favorites-persistence; fixture=score-fixture ;;
+    detail) scenario=live-detail; fixture=score-fixture ;;
     *) exit 2 ;;
 esac
 cp "$repo/tests/$scenario.qml" "$scratch/shell.qml"

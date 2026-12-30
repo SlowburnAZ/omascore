@@ -623,6 +623,14 @@ Panel {
     const today = request.day === Model.ymd(new Date())
     const previous = today ? Model.liveBoardEntry(request.league, request.day, Infinity) : null
     Model.noteScoreboard(request.league, request.day, games)
+    const selected = root.selectedGame
+    if (selected && request.league === root.detailLeague) {
+      const fresh = games.find(game => game.id === selected.id)
+      if (fresh) {
+        // Replace the snapshot so QML bindings see score and status changes.
+        root.selectedGame = selected._lg ? Object.assign({}, fresh, { _lg: selected._lg }) : fresh
+      }
+    }
     if (today) root.checkScoreNotifications(request, previous ? previous.games : [], games)
     root.boardRev++
     if (root.favView) root.refreshFavs()
@@ -681,18 +689,6 @@ Panel {
         if (keys.length > 16) delete root.sessionCache[keys[0]]
       }
       root.lastError = r.error
-      // keep the open detail's score/status current; the header reads selectedGame
-      if (root.selectedGame !== null) {
-        for (var i = 0; i < r.games.length; i++) {
-          if (r.games[i].id === root.selectedGame.id) {
-            root.selectedGame.away.score = r.games[i].away.score
-            root.selectedGame.home.score = r.games[i].home.score
-            root.selectedGame.state = r.games[i].state
-            root.selectedGame.detail = r.games[i].detail
-            break
-          }
-        }
-      }
       root.recount()
       if (request) root.updateScoreFlashes(r.games)
     } catch (e) { root.lastError = "Parse error" }
