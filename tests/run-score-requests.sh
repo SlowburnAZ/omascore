@@ -9,10 +9,11 @@ cp "$repo/"*.qml "$repo/"*.js "$scratch/"
 case ${1:-scores} in
     scores) scenario=score-requests; fixture=score-fixture ;;
     notifications) scenario=notifications; fixture=notification-fixture ;;
+    persistence) scenario=favorites-persistence; fixture=score-fixture ;;
     *) exit 2 ;;
 esac
 cp "$repo/tests/$scenario.qml" "$scratch/shell.qml"
-awk '
+awk -v scenario="$scenario" '
   /^Panel \{/ {
     print "Item {"
     print "  property string moduleName"
@@ -23,7 +24,7 @@ awk '
     next
   }
   /^  KeyboardPanel \{/ { print "}"; exit }
-  { print }
+  { if (scenario == "favorites-persistence") gsub(/"\/usr\/bin\/dconf"/, "\"dconf\""); print }
 ' "$repo/Panel.qml" > "$scratch/ScoreTestPanel.qml"
 cp "$repo/tests/$fixture.sh" "$scratch/bin/curl"
 cat > "$scratch/bin/notify-send" <<'SCRIPT'
@@ -31,7 +32,19 @@ cat > "$scratch/bin/notify-send" <<'SCRIPT'
 sleep 0.15
 printf '%s\n' "$3" >> "$OMASCORE_SCORE_FIXTURES/notifications"
 SCRIPT
-chmod +x "$scratch/bin/curl" "$scratch/bin/notify-send"
+cat > "$scratch/bin/dconf" <<'SCRIPT'
+#!/bin/sh
+file="$OMASCORE_SCORE_FIXTURES/favorites"
+case "$1" in
+    write)
+        sleep 0.1
+        case "$3" in *FAIL*) exit 1 ;; esac
+        printf '%s\n' "$3" > "$file"
+        ;;
+    read) cat "$file" ;;
+esac
+SCRIPT
+chmod +x "$scratch/bin/curl" "$scratch/bin/notify-send" "$scratch/bin/dconf"
 test_log="$scratch/output"
 env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
     HOME="$scratch" XDG_RUNTIME_DIR="$scratch/runtime" QT_QPA_PLATFORM=offscreen \
