@@ -6,7 +6,12 @@ scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -m 700 "$scratch/runtime" "$scratch/bin"
 cp "$repo/"*.qml "$repo/"*.js "$scratch/"
-cp "$repo/tests/score-requests.qml" "$scratch/shell.qml"
+case ${1:-scores} in
+    scores) scenario=score-requests; fixture=score-fixture ;;
+    notifications) scenario=notifications; fixture=notification-fixture ;;
+    *) exit 2 ;;
+esac
+cp "$repo/tests/$scenario.qml" "$scratch/shell.qml"
 awk '
   /^Panel \{/ {
     print "Item {"
@@ -20,8 +25,13 @@ awk '
   /^  KeyboardPanel \{/ { print "}"; exit }
   { print }
 ' "$repo/Panel.qml" > "$scratch/ScoreTestPanel.qml"
-cp "$repo/tests/score-fixture.sh" "$scratch/bin/curl"
-chmod +x "$scratch/bin/curl"
+cp "$repo/tests/$fixture.sh" "$scratch/bin/curl"
+cat > "$scratch/bin/notify-send" <<'SCRIPT'
+#!/bin/sh
+sleep 0.15
+printf '%s\n' "$3" >> "$OMASCORE_SCORE_FIXTURES/notifications"
+SCRIPT
+chmod +x "$scratch/bin/curl" "$scratch/bin/notify-send"
 test_log="$scratch/output"
 env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
     HOME="$scratch" XDG_RUNTIME_DIR="$scratch/runtime" QT_QPA_PLATFORM=offscreen \
@@ -30,4 +40,12 @@ env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
     cat "$test_log"; exit 1;
 }
 grep -E 'SCORE TEST (PASS|FAIL)' "$test_log" || { cat "$test_log"; exit 1; }
-! grep -q 'SCORE TEST FAIL' "$test_log"
+if grep -q 'SCORE TEST FAIL' "$test_log"; then exit 1; fi
+if [ "$scenario" = notifications ]; then
+    grep -q 'SCORE TEST PASS notification poll complete' "$test_log"
+    cat "$scratch/notifications"
+    [ "$(wc -l < "$scratch/notifications")" -eq 3 ]
+    for team in ONE TWO THREE; do
+        grep -q "$team" "$scratch/notifications"
+    done
+fi
