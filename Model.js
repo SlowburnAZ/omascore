@@ -296,19 +296,12 @@ function liveBoardNeedsFetch(leagueId, todayYmd, maxAgeMs) {
 // a genuinely new recurrence of the same key can notify again; entries are
 // pruned after 24h to stay bounded. No claim file exists — nothing on disk.
 var notifClaims = {}
-function claimNotification(key, now) {
+function claimNotification(key, now, ttl) {
     for (var k in notifClaims) if (now - notifClaims[k] >= 86400000) delete notifClaims[k]
-    if (notifClaims[key] && now - notifClaims[key] < 45000) return false
+    if (notifClaims[key] && now - notifClaims[key] < (ttl || 45000)) return false
     notifClaims[key] = now
     return true
 }
-// Kickoff reminders already requested/sent, keyed by game id (shared so
-// another panel's earlier reminder suppresses re-requests at later minutes).
-// Cleared in place (no rebinding) so external Model.kickoffNotified reads
-// always see the live object.
-var kickoffNotified = {}
-function resetKickoffMarks() { for (var k in kickoffNotified) delete kickoffNotified[k] }
-
 // --- Shared favorites state ---
 // All per-screen panels import this library into the SAME engine, so favorites
 // live here process-wide: every toggle or startup restore lands through

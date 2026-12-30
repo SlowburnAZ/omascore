@@ -392,7 +392,6 @@ Panel {
     root.closeDetail()
     root.games = []; root.lastError = ""
     root.prevScores = ({})
-    Model.resetKickoffMarks()
     root.scoreFlash = ({})
     root.cursorIndex = -1
     root.confGroups = null
@@ -589,7 +588,6 @@ Panel {
   // panel is browsing that league; the needsFetch stagger costs ~one request
   // per covered league per poll interval across the whole process.
   property var barFeedQueue: []
-  property var barFeedRequest: null
   function refreshBarFeed() {
     var today = Model.ymd(new Date())
     var leagues = root.barLeagues()
@@ -597,38 +595,38 @@ Panel {
     for (var i = 0; i < leagues.length; i++) {
       if (!Model.liveBoardNeedsFetch(leagues[i], today, root.pollInterval - 2000)) continue
       var args = Model.fetchArgs(today, leagues[i])
-      if (args) queue.push({ league: leagues[i], day: today, args: args })
+      if (args) queue.push({ key: leagues[i] + "|" + today, league: leagues[i], day: today, args: args })
     }
     root.barFeedQueue = queue
     root.pumpBarFeed()
   }
   function pumpBarFeed() {
-    if (barFeedProc.running || root.barFeedQueue.length === 0) return
-    var next = root.barFeedQueue.shift()
-    root.barFeedRequest = next
-    barFeedProc.command = next.args
-    barFeedProc.running = true
+    if (barFeedProc.busy || root.barFeedQueue.length === 0) return
+    barFeedProc.submit(root.barFeedQueue.shift())
   }
-  Process {
+
+  ScoreRequest {
     id: barFeedProc
-    command: []
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var t = root.gated(text)
-        if (t !== null && t.trim()) {
-          try {
-            var r = Model.parseGames(t)
-            if (r.error !== "Parse error")
-              Model.noteScoreboard(root.barFeedRequest.league, root.barFeedRequest.day, r.games)
-            root.recount()
-            root.boardRev++
-            if (root.favView) root.refreshFavs()
-          } catch (e) {}
-        }
-        root.pumpBarFeed()
+    onCompleted: function(request, output, ok) {
+      const text = root.gated(output)
+      if (ok && text !== null && text.trim()) {
+        try {
+          const result = Model.parseGames(text)
+          if (result.error !== "Parse error") root.publishScoreboard(request, result.games)
+        } catch (error) {}
       }
+      root.pumpBarFeed()
     }
+  }
+
+  function publishScoreboard(request, games) {
+    const today = request.day === Model.ymd(new Date())
+    const previous = today ? Model.liveBoardEntry(request.league, request.day, Infinity) : null
+    Model.noteScoreboard(request.league, request.day, games)
+    if (today) root.checkScoreNotifications(request, previous ? previous.games : [], games)
+    root.boardRev++
+    if (root.favView) root.refreshFavs()
+    root.recount()
   }
   // Collector-side cap (security baseline #2934): curl's --max-filesize enforces the
   // producer cap; this gates every parse path so oversized output never reaches
@@ -676,7 +674,7 @@ Panel {
       // share the fresh scoreboard process-wide (silent parses paint stale
       // session data and must not pollute the shared board)
       if (request) {
-        Model.noteScoreboard(request.league, request.day, r.games)
+        root.publishScoreboard(request, r.games)
         root.scoreFromCache = false
         root.sessionCache[request.key] = raw
         const keys = Object.keys(root.sessionCache)
@@ -696,7 +694,7 @@ Panel {
         }
       }
       root.recount()
-      if (request) root.checkScoreNotifications(r.games)
+      if (request) root.updateScoreFlashes(r.games)
     } catch (e) { root.lastError = "Parse error" }
   }
   // dconf is persistence only: write-through on change, one read at startup.
@@ -732,17 +730,21 @@ Panel {
       }
     }
   }
-  // Cross-instance notification dedup. Every bar hosts its own Panel (one per
-  // screen), each polling ESPN independently, so a score transition fires once
-  // per instance. All panels share ONE engine, so claims live in Model
-  // (Model.claimNotification) — per-panel maps here would let every instance
-  // fire its own copy, which is exactly the stacked-notification bug.
-  function requestNotification(key, cmd, kickoffId) {
-    if (!Model.claimNotification(key, new Date().getTime())) return
-    if (kickoffId) Model.kickoffNotified[kickoffId] = true
-    if (!notifProc.running) { notifProc.command = cmd; notifProc.running = true }
+  property var notificationQueue: []
+
+  function requestNotification(key, command, ttl) {
+    if (!Model.claimNotification(key, Date.now(), ttl)) return
+    root.notificationQueue.push(command)
+    root.pumpNotifications()
   }
-  function checkScoreNotifications(games) {
+
+  function pumpNotifications() {
+    if (notifProc.running || !root.notificationQueue.length) return
+    notifProc.command = root.notificationQueue.shift()
+    notifProc.running = true
+  }
+
+  function updateScoreFlashes(games) {
     var next = {}
     for (var i = 0; i < games.length; i++) {
       var g = games[i]
@@ -757,33 +759,40 @@ Panel {
           root.flashTick++
         }
       }
-      if (!root.notifyEnabled) continue
-      if (!(root.isFav(g.away.abbr) || root.isFav(g.home.abbr))) continue
-      var koMin = root.kickoffWindow > 0 ? Model.kickoffMinutes(g.date, g.state, new Date(), root.kickoffWindow) : -1
-      if (koMin > 0 && !Model.kickoffNotified[g.id] && !notifProc.running) {
-        var kf = root.firstSide(), ks = root.secondSide()
-        var koKey = root.orderSep() === "v" ? "%1 v %2 kicks off in %3 min" : "%1 @ %2 kicks off in %3 min"
-        root.requestNotification("ko|" + root.currentLeagueId + "|" + g.id + "|" + koMin,
-          ["notify-send", "-a", "OmaScore",
-            root.trFn(koKey, g[kf].abbr, g[ks].abbr, koMin),
-            root.leagueLabel(root.currentLeagueId) + " \u00b7 " + root.gameStatus(g)], g.id)
-      }
-      if (old === undefined || old === cur) continue
-      var ev = Model.scoreEvent(old, g)
-      if (!ev) continue
-      if (root.notifyFinalsOnly && ev !== "final") continue
-      if (notifProc.running) continue
-      var nf = root.firstSide(), ns = root.secondSide()
-      root.requestNotification(root.currentLeagueId + "|" + g.id + "|" + ev + "|" + (g.away.score || "") + "|" + (g.home.score || ""),
-        ev === "final"
-        ? ["notify-send", "-a", "OmaScore",
-            "Final \u2014 " + g[nf].abbr + " " + (g[nf].score || "0") + " \u00b7 " + g[ns].abbr + " " + (g[ns].score || "0"),
-            root.leagueLabel(root.currentLeagueId) + " \u00b7 " + (g.detail || "")]
-        : ["notify-send", "-a", "OmaScore",
-            g[nf].abbr + " " + (g[nf].score || "0") + " \u2014 " + g[ns].abbr + " " + (g[ns].score || "0"),
-            root.leagueLabel(root.currentLeagueId) + " \u00b7 " + g.detail])
     }
     root.prevScores = next
+  }
+
+  function checkScoreNotifications(request, previous, games) {
+    if (!root.notifyEnabled) return
+    const league = request.league
+    const now = new Date()
+    const first = root.firstSide(league)
+    const second = root.secondSide(league)
+    const label = root.leagueLabel(league)
+    const priorScores = Object.create(null)
+    for (const game of previous)
+      priorScores[game.id] = (game.away.score || "") + "|" + (game.home.score || "") + "|" + game.state
+
+    for (const game of games) {
+      if (!Model.validEventId(game.id) || !(root.isFav(game.away.abbr, league) || root.isFav(game.home.abbr, league))) continue
+      const key = request.key + "|" + game.id
+      const minutes = root.kickoffWindow > 0 ? Model.kickoffMinutes(game.date, game.state, now, root.kickoffWindow) : -1
+      if (minutes > 0) {
+        const message = root.orderSep(league) === "v" ? "%1 v %2 kicks off in %3 min" : "%1 @ %2 kicks off in %3 min"
+        root.requestNotification("ko|" + key, ["notify-send", "-a", "OmaScore",
+          root.trFn(message, game[first].abbr, game[second].abbr, minutes),
+          label + " · " + root.gameStatus(game)], 86400000)
+      }
+
+      const event = Model.scoreEvent(priorScores[game.id], game)
+      if (!event || (root.notifyFinalsOnly && event !== "final")) continue
+      const away = game[first].abbr + " " + (game[first].score || "0")
+      const home = game[second].abbr + " " + (game[second].score || "0")
+      const title = event === "final" ? "Final — " + away + " · " + home : away + " — " + home
+      root.requestNotification(key + "|" + event + "|" + game.away.score + "|" + game.home.score,
+        ["notify-send", "-a", "OmaScore", title, label + " · " + (game.detail || "")])
+    }
   }
   function statusColor(state) { return Model.statusColor(state, root.urgentColor, root.fg) }
   // ESPN colors are 6-hex without "#" and often near-black; blend toward the theme
@@ -886,6 +895,7 @@ Panel {
 
   Process {
     id: notifProc
+    onExited: Qt.callLater(root.pumpNotifications)
   }
 
   ScoreRequest {
